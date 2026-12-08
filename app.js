@@ -15,6 +15,7 @@ const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let filt = "all", today = null, dayCache = {}, timer = null;
 let sel = null, wkOff = 0;            // sel: a past day being looked at (null = today). wkOff: 0 this week, -1 last week...
 const FIRST_MON = "2026-11-02";      // test week 1
+const WALLET_START = 20000, WALLET_FROM = "2026-12-08";   // pretend wallet for Kona, Eva and the plays (bot week 5.4)
 
 function getKey() { try { return localStorage.getItem(KEY) || ""; } catch { return ""; } }
 function setKey(v) { try { v ? localStorage.setItem(KEY, v) : localStorage.removeItem(KEY); } catch {} }
@@ -45,13 +46,14 @@ async function gh(path) {
 // ---- log parsing ----
 function parseLog(text) {
   const trades = [], open = new Map();
-  let last = null, m;
+  let last = null, m, wallet = null;
   const seen = new Set();
   for (const ln of (text || "").split("\n")) {
     if (!/^\d\d:\d\d:\d\d /.test(ln)) continue;
     if (/PLAYS: SOLD/.test(ln)) { if (seen.has(ln)) continue; seen.add(ln); }  // the bot can print the same sale twice
     last = ln.slice(0, 5);
     const t = ln.slice(0, 5);
+    if ((m = ln.match(/WALLET: \$([\d,.]+) .*= ([\d.]+)x today/))) { wallet = { start: +m[1].replace(/,/g, ""), x: +m[2] }; continue; }
     if ((m = ln.match(/PLAYS: SOLD ([\d.]+) (\S+) @ ([\d.]+) \(([^)]+)\) P&L ([+-]?\d+(?:\.\d+)?) \[([^\]]+)\]/))) {
       const who = m[6] === "eva" ? "eva" : "plays";
       trades.push({ t, tk: m[2], who, pl: +m[5], why: who === "eva" ? "Bounce sold" : m[6] });
@@ -72,7 +74,7 @@ function parseLog(text) {
       open.set(who + m[2], { t, tk: m[2], who, qty: +m[3], px: +m[4] });
     }
   }
-  return { trades, open: [...open.values()], last };
+  return { trades, open: [...open.values()], last, wallet };
 }
 
 // ---- faces ----
@@ -124,6 +126,28 @@ function render(D, day) {
   const op = D.open.filter((x) => filt === "all" || x.who === filt);
   $("open").innerHTML = op.map((x) => `<div class="open"><span>Open: <b>${x.tk}</b> · ${BOTS[x.who].name} · ${x.qty} sh</span><span class="num">${x.px ? "@ $" + x.px.toFixed(2) : "held overnight"}</span></div>`).join("");
   drawLine(T, total);
+  drawWallet(D, day);
+}
+
+// The bot writes the wallet at the open ("WALLET: $20,240.00 ... = 2.02x today"). Add today's closed
+// Kona, Eva and plays trades (not Naiya, not her SSO) to show it live.
+function drawWallet(D, day) {
+  const el = $("wallet");
+  if (sel) { el.hidden = true; return; }
+  el.hidden = false;
+  if (!D.wallet) {
+    $("w-amt").textContent = "$" + WALLET_START.toLocaleString("en-US");
+    $("w-today").textContent = "";
+    $("w-note").textContent = day < WALLET_FROM ? "Starts Tue Dec 8" : "Waiting for the bot's morning count";
+    return;
+  }
+  const t = D.trades.filter((x) => x.who !== "naiya" && x.why !== "naiya SSO").reduce((a, x) => a + x.pl, 0);
+  const now = D.wallet.start + t;
+  $("w-amt").textContent = "$" + now.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  $("w-today").textContent = (t ? fmt(t) : "$0.00") + " today";
+  $("w-today").className = "num " + (t ? cls(t) : "");
+  const all = now - WALLET_START;
+  $("w-note").textContent = `${all >= 0 ? "Up" : "Down"} $${Math.abs(all).toFixed(2)} since start · trading ${D.wallet.x}x`;
 }
 
 function mins(s) { const [h, m] = s.split(":").map(Number); return h * 60 + m; }

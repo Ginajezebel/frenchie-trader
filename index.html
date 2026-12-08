@@ -123,6 +123,10 @@ h2{font-family:var(--display);font-weight:800;font-size:18px;margin:0;letter-spa
 .pill.warn{color:var(--kona)}
 .open + .open{margin-top:6px}
 .empty{color:var(--muted);font-size:14px;padding:8px 0}
+.wallet{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 16px}
+.wallet small{display:block;font-size:12px;font-weight:700;opacity:.65}
+.wallet b{font-size:24px}
+.wallet .w-side{text-align:right;font-weight:700}
 .past{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--chip);border-radius:12px;padding:8px 12px;font-weight:700;font-size:14px}
 .past .link{font-size:13px;color:var(--blue);font-weight:800}
 .wknav{display:flex;gap:6px}
@@ -215,6 +219,11 @@ h2{font-family:var(--display);font-weight:800;font-size:18px;margin:0;letter-spa
       <div class="sub" id="sub">No trades yet</div>
       <div class="note" id="note"></div>
       <div class="dogs"><img id="dogimg" src="still.webp" alt="Kona and Naiya"></div>
+    </section>
+
+    <section class="card wallet" id="wallet" hidden>
+      <div><small>$20K wallet · paper</small><b class="num" id="w-amt"></b></div>
+      <div class="w-side"><span class="num" id="w-today"></span><small id="w-note"></small></div>
     </section>
 
     <section class="bots" id="bots"></section>
