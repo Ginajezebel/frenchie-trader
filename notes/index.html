@@ -130,6 +130,15 @@ mark{background:#FFE066;color:#111733;border-radius:4px;padding:0 2px}
 .note.write b{font-size:21px;color:var(--ink);text-transform:none;letter-spacing:0}
 .note.write p{font-size:20px;font-weight:500;color:var(--ink2);white-space:pre-wrap;display:block;-webkit-line-clamp:unset}
 .note.write .noteopen{padding-bottom:16px}
+.inklow{display:inline-block;background:#FDECEF;color:#C23552 !important;font-weight:700;font-size:15px !important;border-radius:10px;padding:3px 9px;margin-top:4px}
+.inkcard{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:18px;margin-bottom:14px}
+.inkcard h2{margin:0 0 4px;font-size:22px}.inkcard small{color:var(--muted);font-size:16px}
+.inkbar{margin-top:14px}.inkbar .l{display:flex;justify-content:space-between;font-size:19px;font-weight:600}
+.inkbar .warn{color:#C23552}
+.inkbar .track{height:18px;border-radius:9px;background:var(--chip);margin-top:6px;overflow:hidden}.inkbar .fill{height:100%;border-radius:9px}
+.inkhist{border-top:1px solid var(--line);margin-top:16px;padding-top:8px;display:flex;flex-direction:column}
+.inkhist button{border:0;background:none;text-align:left;font:inherit;font-size:17px;color:var(--ink2);padding:8px 0;cursor:pointer}
+.inkhist button span{color:var(--muted);font-size:15px}
 .note.write{position:relative}
 .note.write.pickable .noteopen{padding-right:64px}
 .pick{position:absolute;top:10px;right:10px;width:48px;height:48px;display:grid;place-items:center;cursor:pointer}
@@ -208,6 +217,7 @@ function privSrc(em){
     fetch(`https://api.github.com/repos/${DATA_REPO}/contents/${path.split("/").map(encodeURIComponent).join("/")}`, { cache:"no-store",
       headers:{ Authorization:`Bearer ${getToken()}`, Accept:"application/vnd.github.raw+json", "X-GitHub-Api-Version":"2022-11-28" } })
       .then(r => r.ok ? r.blob() : Promise.reject())
+      .then(b => path.endsWith(".svg") ? new Blob([b], {type:"image/svg+xml"}) : b)
       .then(b => new Promise(res => { const f = new FileReader(); f.onload = () => res(f.result); f.readAsDataURL(b); }))
       .then(url => { try{ localStorage.setItem(k, url); }catch{} const v = location.hash.slice(1).split("/")[0]; if(v !== "edit" && v !== "new" && v !== "settings") render(); })
       .catch(() => { setTimeout(() => { delete privLoading[path]; }, 30000); });
@@ -344,7 +354,7 @@ function homeBody(){
   const top = db.sections.filter(s => !s.parent);
   const feat = top.filter(s => pic(s.em));
   const rest = top.filter(s => !pic(s.em));
-  body.innerHTML = `${feat.map(s => `<button class="feature" data-go="#s/${encodeURIComponent(s.id)}">${VIDS[s.em] ? `<video class="fimg${WIDE[s.em]?" wide":""}" src="${VIDS[s.em]}" poster="${pic(s.em)}" autoplay muted loop playsinline disablepictureinpicture aria-hidden="true"></video>` : `<img class="fimg" src="${pic(s.em)}" alt="">`}<div><b>${esc(s.name)}</b><span>${items(cnt(s.id))}</span></div>${ICON.chev}</button>`).join("")}
+  body.innerHTML = `${feat.map(s => `<button class="feature" data-go="#s/${encodeURIComponent(s.id)}">${VIDS[s.em] ? `<video class="fimg${WIDE[s.em]?" wide":""}" src="${VIDS[s.em]}" poster="${pic(s.em)}" autoplay muted loop playsinline disablepictureinpicture aria-hidden="true"></video>` : `<img class="fimg${s.wide?" wide":""}" src="${pic(s.em)}" alt="">`}<div><b>${esc(s.name)}</b>${s.kind==="ink" ? inkSummary(s.id) : `<span>${items(cnt(s.id))}</span>`}</div>${ICON.chev}</button>`).join("")}
   <div class="grid">${rest.map(s => `<button class="tile" data-go="#s/${encodeURIComponent(s.id)}">${badge(s)}<div><b>${esc(s.name)}</b><span class="cnt">${items(cnt(s.id))}</span></div></button>`).join("")}</div>
   ${db.notes.length ? `<div class="label">Recent</div><div class="list">${[...db.notes].sort((a,b)=>b.updated-a.updated).slice(0,3).map(n=>noteCard(n,"",true)).join("")}</div>` : ""}`;
 }
@@ -359,7 +369,7 @@ function noteCard(n, q, showSec, pickable){
       ? `<div class="line"><span>${esc(l)}</span><button class="act" data-copyline="${esc(n.id)}:${i}">${ICON.copy} Copy</button></div>`
       : `<div class="line"><span class="dim">${esc(l)}</span></div>`).join("")}</div></div>`;
   }
-  if(s.kind === "write") return `<div class="note write${pickable?" pickable":""}${pickable&&picked.has(n.id)?" picked":""}">${pickable ? `<label class="pick" aria-label="Select ${esc(n.title||"note")}"><input type="checkbox" data-pick="${esc(n.id)}"${picked.has(n.id)?" checked":""}></label>` : ""}<button class="noteopen" data-go="#edit/${encodeURIComponent(n.id)}" aria-label="Edit ${esc(n.title||"note")}">${n.title ? `<b>${hl(n.title, q)}</b>` : ""}${n.body ? `<p>${hl(q ? snippet(n.body,q) : n.body, q)}</p>` : ""}${showSec ? `<small>${esc(s.name)} · ${when(n.updated)}</small>` : ""}</button></div>`;
+  if(s.kind === "write" || s.kind === "ink") return `<div class="note write${pickable?" pickable":""}${pickable&&picked.has(n.id)?" picked":""}">${pickable ? `<label class="pick" aria-label="Select ${esc(n.title||"note")}"><input type="checkbox" data-pick="${esc(n.id)}"${picked.has(n.id)?" checked":""}></label>` : ""}<button class="noteopen" data-go="#edit/${encodeURIComponent(n.id)}" aria-label="Edit ${esc(n.title||"note")}">${n.title ? `<b>${hl(n.title, q)}</b>` : ""}${n.body ? `<p>${hl(q ? snippet(n.body,q) : n.body, q)}</p>` : ""}${showSec ? `<small>${esc(s.name)} · ${when(n.updated)}</small>` : ""}</button></div>`;
   return `<div class="note"><button class="noteopen" data-go="#edit/${encodeURIComponent(n.id)}" aria-label="Edit ${esc(n.title||"note")}"><b>${hl(n.title || "Untitled", q)}</b>${n.body ? `<p>${hl(snippet(n.body,q), q)}</p>` : ""}${showSec ? `<small>${emHTML(s.em)} ${esc(s.name)} · ${when(n.updated)}</small>` : ""}</button>
     <div class="acts"><button class="act" data-copy="${esc(n.id)}">${ICON.copy} Copy</button></div></div>`;
 }
@@ -391,8 +401,58 @@ document.addEventListener("click", async e => {
 });
 
 /* ---------- section ---------- */
+/* ---------- ink ---------- */
+// each note = one reading: title = printer, body lines "Date: YYYY-MM-DD", "Black: 40", optional "Note: ..."
+const INK_LOW = 15;
+function parseInk(n){
+  const r = { date:"", levels:[], note:"" };
+  for(const raw of n.body.split("\n")){
+    const l = raw.trim(); if(!l) continue;
+    let m = l.match(/^date\s*:\s*(.+)$/i); if(m){ r.date = m[1].trim(); continue; }
+    m = l.match(/^note\s*:\s*(.+)$/i); if(m){ r.note = m[1].trim(); continue; }
+    m = l.match(/^(.+?)\s*:?\s*(\d{1,3})\s*%?$/); if(m){ r.levels.push([m[1].replace(/:$/,"").trim(), Math.min(100, +m[2])]); continue; }
+    r.note = r.note ? r.note + " " + l : l;
+  }
+  return r;
+}
+function inkReadings(secId){
+  return db.notes.filter(n => n.section === secId).map(n => ({ n, ...parseInk(n) }))
+    .sort((a,b) => (b.date||"").localeCompare(a.date||"") || b.n.updated - a.n.updated);
+}
+function inkLatest(secId){
+  const seen = new Set(), out = [];
+  for(const r of inkReadings(secId)){ const k = r.n.title.trim().toLowerCase(); if(!seen.has(k)){ seen.add(k); out.push(r); } }
+  return out;
+}
+const inkDate = d => { const t = new Date(d + "T12:00:00"); return isNaN(t) ? d : t.toLocaleDateString(undefined, {month:"short", day:"numeric"}); };
+function inkColor(name){
+  const k = name.toLowerCase();
+  if(k.includes("tri")) return "linear-gradient(90deg,#00A6D6,#E0338A,#F5C400)";
+  if(k.startsWith("c")) return "#00A6D6"; if(k.startsWith("m")) return "#E0338A"; if(k.startsWith("y")) return "#F5C400";
+  if(k.startsWith("k") || k.includes("black")) return "#222";
+  return "#6B7290";
+}
+const inkName = name => ({c:"Cyan",m:"Magenta",y:"Yellow",k:"Black"})[name.toLowerCase()] || name;
+function inkSummary(secId){
+  const latest = inkLatest(secId);
+  const low = latest.flatMap(r => r.levels.filter(([,v]) => v <= INK_LOW).map(([nm]) => inkName(nm)));
+  return `<span>${latest.length} printer${latest.length===1?"":"s"}</span>${low.length ? `<br><span class="inklow">⚠ ${esc([...new Set(low)].join(", "))} ink low</span>` : ""}`;
+}
+function viewInk(s){
+  const all = inkReadings(s.id), latest = inkLatest(s.id);
+  $("#app").innerHTML = `
+    <div class="top"><button class="iconbtn" aria-label="Back" data-go="#">${ICON.back}</button>${badge(s)}<h1>${esc(s.name)}</h1></div>
+    ${latest.length ? latest.map(r => { const hist = all.filter(x => x.n.title.trim().toLowerCase() === r.n.title.trim().toLowerCase());
+      return `<div class="inkcard"><h2>${esc(r.n.title)}</h2><small>${r.date ? "Updated " + esc(inkDate(r.date)) : ""}</small>
+      ${r.levels.map(([nm,v]) => `<div class="inkbar"><div class="l"><span>${esc(inkName(nm))}</span><span class="${v<=INK_LOW?"warn":""}">${v}%${v<=INK_LOW?" ⚠ buy soon":""}</span></div><div class="track"><div class="fill" style="width:${v}%;background:${inkColor(nm)}"></div></div></div>`).join("")}
+      <div class="inkhist">${hist.map(x => `<button data-go="#edit/${encodeURIComponent(x.n.id)}">${esc(x.date ? inkDate(x.date) : "No date")}: ${esc(x.levels.map(([nm,v]) => inkName(nm) + " " + v + "%").join(", "))}${x.note ? `<br><span>${esc(x.note)}</span>` : ""}</button>`).join("")}</div></div>`; }).join("")
+      : `<div class="empty">No ink readings yet.<br>Tap <b>Add reading</b> to add one.</div>`}
+    <button class="fab" data-go="#new/${encodeURIComponent(s.id)}">${ICON.plus} Add reading</button>`;
+}
+
 function viewSection(id){
   const s = db.sections.find(x=>x.id===id); if(!s) return go("#");
+  if(s.kind === "ink") return viewInk(s);
   const list = notesIn(id);
   const back = s.parent ? "#s/" + encodeURIComponent(s.parent) : "#";
   const subs = kids(id);
@@ -456,7 +516,9 @@ function viewEdit(id, presetSection){
   $("#app").innerHTML = `
     <div class="top"><button class="iconbtn" aria-label="Back" id="back">${ICON.back}</button><h1>${n ? "Edit item" : "New item"}</h1></div>
     <label class="field"><span>Section</span><select id="f-sec">${db.sections.filter(s=>!kids(s.id).length || s.id===secId).map(s=>`<option value="${esc(s.id)}" ${s.id===secId?"selected":""}>${esc(emText(s.em))} ${s.parent ? esc(sec(s.parent).name)+" › " : ""}${esc(s.name)}</option>`).join("")}</select></label>
-    ${isWrite(secId) ? `<label class="field"><span>Title</span><input id="f-title" type="text" placeholder="e.g. Chapter 3 homework" value="${n?esc(n.title):""}" enterkeyhint="next"></label>
+    ${sec(secId).kind === "ink" ? `<label class="field"><span>Printer</span><input id="f-title" type="text" placeholder="e.g. DeskJet 4200" value="${n?esc(n.title):""}" enterkeyhint="next"></label>
+    <label class="field"><span>Ink levels</span><textarea id="f-body" rows="6" placeholder="Date: 2026-12-12&#10;Black: 40&#10;Tri-color: 60">${n?esc(n.body):(()=>{const l=inkLatest(secId)[0];return l?esc(l.n.body.replace(/^Date:.*$/m,"Date: "+new Date().toISOString().slice(0,10)).replace(/^Note:.*\n?/m,"")):"Date: "+new Date().toISOString().slice(0,10)+"\n";})()}</textarea></label>`
+    : isWrite(secId) ? `<label class="field"><span>Title</span><input id="f-title" type="text" placeholder="e.g. Chapter 3 homework" value="${n?esc(n.title):""}" enterkeyhint="next"></label>
     <label class="field"><span>Notes</span><textarea id="f-body" style="min-height:42vh" placeholder="Write notes or a list…">${n?esc(n.body):""}</textarea></label>`
     : `<label class="field"><span>Label</span><input id="f-title" type="text" placeholder="e.g. Home Wi-Fi" value="${n?esc(n.title):""}" enterkeyhint="next"></label>
     <label class="field"><span>Info</span><textarea id="f-body" rows="3" placeholder="Password, web address, or anything…" autocapitalize="off" autocorrect="off" spellcheck="false">${n?esc(n.body):""}</textarea></label>`}
