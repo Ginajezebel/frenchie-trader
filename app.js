@@ -16,6 +16,7 @@ let filt = "all", today = null, dayCache = {}, timer = null;
 let sel = null, wkOff = 0;            // sel: a past day being looked at (null = today). wkOff: 0 this week, -1 last week...
 const FIRST_MON = "2026-11-02";      // test week 1
 const WALLET_START = 20000, WALLET_FROM = "2026-12-08";   // pretend wallet for Kona, Eva and the plays (bot week 5.4)
+const NAIYA_PAUSED = "2026-12-15";   // James, Dec 14: Naiya on hold (her code kept). Her card dims from this day when she has no trades.
 
 function getKey() { try { return localStorage.getItem(KEY) || ""; } catch { return ""; } }
 function setKey(v) { try { v ? localStorage.setItem(KEY, v) : localStorage.removeItem(KEY); } catch {} }
@@ -115,7 +116,8 @@ function render(D, day) {
   $("bots").innerHTML = Object.entries(BOTS).map(([k, b]) => {
     const tt = T.filter((t) => t.who === k), w = tt.filter((t) => t.pl > 0).length, s = sum(k);
     const o = D.open.filter((x) => x.who === k).length;
-    return `<div class="bot ${k}" style="--c:${b.c}"><div class="who">${face(k)}<div><b>${b.name}</b><small>${b.role}</small></div></div>
+    const held = k === "naiya" && day >= NAIYA_PAUSED && !tt.length && !o;
+    return `<div class="bot ${k}" style="--c:${b.c}${held ? ";opacity:.45" : ""}"><div class="who">${face(k)}<div><b>${b.name}</b><small>${held ? "On hold" : b.role}</small></div></div>
       <div class="pl num ${tt.length ? cls(s) : ""}">${tt.length ? fmt(s) : "$0.00"}</div><div class="wl num">${w}W · ${tt.length - w}L${o ? ` · ${o} open` : ""}</div></div>`;
   }).join("");
 
