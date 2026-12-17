@@ -415,8 +415,33 @@ function parseInk(n){
   }
   return r;
 }
+/* readings the Mac helper sends to ink.json in the private repo (read only here) */
+const INK_AUTO = "mynotes_inkauto";
+function inkAuto(){
+  let j; try{ j = JSON.parse(localStorage.getItem(INK_AUTO) || "null"); }catch{ j = null; }
+  if(!j || !Array.isArray(j.readings)) return [];
+  const pname = p => String(p).replace(/^HP\s+/i, "").replace(/\s+series$/i, "").trim();
+  const cname = c => { const t = String(c).replace(/\s+(ink|cartridge)$/i, "").trim(); return t.charAt(0).toUpperCase() + t.slice(1); };
+  return j.readings.map((r, i) => ({ n:{ id:"auto-" + i, title:pname(r.printer), updated:0, auto:true }, date:String(r.time||""),
+    levels:Object.entries(r.levels||{}).filter(([,v]) => typeof v === "number" && v >= 0).map(([c,v]) => [cname(c), Math.min(100, v)]), note:"" }))
+    .filter(r => r.levels.length);
+}
+async function fetchInk(){
+  if(!getToken()) return;
+  try{
+    const r = await fetch(`https://api.github.com/repos/${DATA_REPO}/contents/ink.json`, { cache:"no-store",
+      headers:{ Authorization:`Bearer ${getToken()}`, Accept:"application/vnd.github.raw+json", "X-GitHub-Api-Version":"2022-11-28" } });
+    if(!r.ok) return;
+    const t = await r.text(); JSON.parse(t);
+    if(t === localStorage.getItem(INK_AUTO)) return;
+    localStorage.setItem(INK_AUTO, t);
+    const v = location.hash.slice(1).split("/")[0];
+    if(v === "s"){ const y = window.scrollY; render(); window.scrollTo(0, y); }
+    else if(v === "" && $("#body")){ homeBody(); }
+  }catch{}
+}
 function inkReadings(secId){
-  return db.notes.filter(n => n.section === secId).map(n => ({ n, ...parseInk(n) }))
+  return db.notes.filter(n => n.section === secId).map(n => ({ n, ...parseInk(n) })).concat(inkAuto())
     .sort((a,b) => (b.date||"").localeCompare(a.date||"") || b.n.updated - a.n.updated);
 }
 function inkLatest(secId){
@@ -424,7 +449,7 @@ function inkLatest(secId){
   for(const r of inkReadings(secId)){ const k = r.n.title.trim().toLowerCase(); if(!seen.has(k)){ seen.add(k); out.push(r); } }
   return out;
 }
-const inkDate = d => { const t = new Date(d + "T12:00:00"); return isNaN(t) ? d : t.toLocaleDateString(undefined, {month:"short", day:"numeric"}); };
+const inkDate = d => { const timed = d.length > 10, t = new Date(timed ? d.replace(" ", "T") : d + "T12:00:00"); return isNaN(t) ? d : t.toLocaleDateString(undefined, {month:"short", day:"numeric"}) + (timed ? ", " + t.toLocaleTimeString([], {hour:"numeric", minute:"2-digit"}) : ""); };
 function inkColor(name){
   const k = name.toLowerCase();
   if(k.includes("tri")) return "linear-gradient(90deg,#00A6D6,#E0338A,#F5C400)";
@@ -443,9 +468,9 @@ function viewInk(s){
   $("#app").innerHTML = `
     <div class="top"><button class="iconbtn" aria-label="Back" data-go="#">${ICON.back}</button>${badge(s)}<h1>${esc(s.name)}</h1></div>
     ${latest.length ? latest.map(r => { const hist = all.filter(x => x.n.title.trim().toLowerCase() === r.n.title.trim().toLowerCase());
-      return `<div class="inkcard"><h2>${esc(r.n.title)}</h2><small>${r.date ? "Updated " + esc(inkDate(r.date)) : ""}</small>
+      return `<div class="inkcard"><h2>${esc(r.n.title)}</h2><small>${r.date ? "Updated " + esc(inkDate(r.date)) + (r.n.auto ? " · from your Mac" : "") : ""}</small>
       ${r.levels.map(([nm,v]) => `<div class="inkbar"><div class="l"><span>${esc(inkName(nm))}</span><span class="${v<=INK_LOW?"warn":""}">${v}%${v<=INK_LOW?" ⚠ buy soon":""}</span></div><div class="track"><div class="fill" style="width:${v}%;background:${inkColor(nm)}"></div></div></div>`).join("")}
-      <div class="inkhist">${hist.map(x => `<button data-go="#edit/${encodeURIComponent(x.n.id)}">${esc(x.date ? inkDate(x.date) : "No date")}: ${esc(x.levels.map(([nm,v]) => inkName(nm) + " " + v + "%").join(", "))}${x.note ? `<br><span>${esc(x.note)}</span>` : ""}</button>`).join("")}</div></div>`; }).join("")
+      <div class="inkhist">${hist.slice(0, 12).map(x => `<button${x.n.auto ? "" : ` data-go="#edit/${encodeURIComponent(x.n.id)}"`}>${esc(x.date ? inkDate(x.date) : "No date")}: ${esc(x.levels.map(([nm,v]) => inkName(nm) + " " + v + "%").join(", "))}${x.note ? `<br><span>${esc(x.note)}</span>` : ""}</button>`).join("")}</div></div>`; }).join("")
       : `<div class="empty">No ink readings yet.<br>Tap <b>Add reading</b> to add one.</div>`}
     <button class="fab" data-go="#new/${encodeURIComponent(s.id)}">${ICON.plus} Add reading</button>`;
 }
@@ -517,7 +542,7 @@ function viewEdit(id, presetSection){
     <div class="top"><button class="iconbtn" aria-label="Back" id="back">${ICON.back}</button><h1>${n ? "Edit item" : "New item"}</h1></div>
     <label class="field"><span>Section</span><select id="f-sec">${db.sections.filter(s=>!kids(s.id).length || s.id===secId).map(s=>`<option value="${esc(s.id)}" ${s.id===secId?"selected":""}>${esc(emText(s.em))} ${s.parent ? esc(sec(s.parent).name)+" › " : ""}${esc(s.name)}</option>`).join("")}</select></label>
     ${sec(secId).kind === "ink" ? `<label class="field"><span>Printer</span><input id="f-title" type="text" placeholder="e.g. DeskJet 4200" value="${n?esc(n.title):""}" enterkeyhint="next"></label>
-    <label class="field"><span>Ink levels</span><textarea id="f-body" rows="6" placeholder="Date: 2026-12-12&#10;Black: 40&#10;Tri-color: 60">${n?esc(n.body):(()=>{const l=inkLatest(secId)[0];return l?esc(l.n.body.replace(/^Date:.*$/m,"Date: "+new Date().toISOString().slice(0,10)).replace(/^Note:.*\n?/m,"")):"Date: "+new Date().toISOString().slice(0,10)+"\n";})()}</textarea></label>`
+    <label class="field"><span>Ink levels</span><textarea id="f-body" rows="6" placeholder="Date: 2026-12-12&#10;Black: 40&#10;Tri-color: 60">${n?esc(n.body):(()=>{const l=inkLatest(secId).find(x=>!x.n.auto);return l?esc(l.n.body.replace(/^Date:.*$/m,"Date: "+new Date().toISOString().slice(0,10)).replace(/^Note:.*\n?/m,"")):"Date: "+new Date().toISOString().slice(0,10)+"\n";})()}</textarea></label>`
     : isWrite(secId) ? `<label class="field"><span>Title</span><input id="f-title" type="text" placeholder="e.g. Chapter 3 homework" value="${n?esc(n.title):""}" enterkeyhint="next"></label>
     <label class="field"><span>Notes</span><textarea id="f-body" style="min-height:42vh" placeholder="Write notes or a list…">${n?esc(n.body):""}</textarea></label>`
     : `<label class="field"><span>Label</span><input id="f-title" type="text" placeholder="e.g. Home Wi-Fi" value="${n?esc(n.title):""}" enterkeyhint="next"></label>
@@ -726,6 +751,7 @@ async function sync(loud){
       throw new Error("net");
     }
     if(!ok) throw new Error("net");
+    fetchInk();
     const t = new Date().toLocaleTimeString([], {hour:"numeric", minute:"2-digit"});
     setSync("ok", "Synced at " + t);
     if(loud) toast("Synced ✓");
